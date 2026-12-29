@@ -38,6 +38,8 @@ public class ResourceAgent extends Agent {
 
         System.out.println(getLocalName() + " lancé");
 
+        // Comportement 1 : réception des demandes
+
         addBehaviour(new CyclicBehaviour() {
 
             @Override
@@ -65,6 +67,10 @@ public class ResourceAgent extends Agent {
                                     + " | Clock local = " + clock
                     );
 
+                    System.out.println(
+                            "Demandes en attente : " + requests.size()
+                    );
+
                     if (!batchScheduled) {
 
                         batchScheduled = true;
@@ -87,6 +93,7 @@ public class ResourceAgent extends Agent {
                 }
             }
         });
+
     }
 
     private void processRequests() {
