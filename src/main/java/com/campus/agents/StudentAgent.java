@@ -12,27 +12,39 @@ public class StudentAgent extends Agent {
     @Override
     protected void setup() {
 
-        System.out.println(getLocalName() + " lancé");
+        System.out.println(
+                getLocalName() + " lance"
+        );
 
-        // Simuler des événements locaux
         Object[] args = getArguments();
 
+        String destination = "resource";
+
+        // Simuler des evenements locaux
         if (args != null && args.length > 0) {
 
-            int events = Integer.parseInt(args[0].toString());
+            int events = Integer.parseInt(
+                    args[0].toString()
+            );
 
             for (int i = 0; i < events; i++) {
                 clock++;
             }
         }
 
-        // Augmenter l'horloge avant l'envoi
+        // Choisir l'agent destinataire
+        if (args != null && args.length > 1) {
+
+            destination = args[1].toString();
+        }
+
         clock++;
 
-        ACLMessage msg = new ACLMessage(ACLMessage.REQUEST);
+        ACLMessage msg =
+                new ACLMessage(ACLMessage.REQUEST);
 
         msg.addReceiver(
-                new AID("resource", AID.ISLOCALNAME)
+                new AID(destination, AID.ISLOCALNAME)
         );
 
         msg.setContent("RESERVE");
@@ -44,7 +56,8 @@ public class StudentAgent extends Agent {
         send(msg);
 
         System.out.println(
-                "RESERVE envoyé | Clock = " + clock
+                "RESERVE envoye a " + destination
+                        + " | Clock = " + clock
         );
 
         addBehaviour(new CyclicBehaviour() {
@@ -54,26 +67,28 @@ public class StudentAgent extends Agent {
 
                 ACLMessage reply = receive();
 
-                if (reply != null) {
-
-                    String value =
-                            reply.getUserDefinedParameter("clock");
-
-                    if (value != null) {
-
-                        int receivedClock = Integer.parseInt(value);
-
-                        clock = Math.max(clock, receivedClock) + 1;
-                    }
-
-                    System.out.println(
-                            "Réponse : " + reply.getContent()
-                                    + " | Clock = " + clock
-                    );
-
-                } else {
+                if (reply == null) {
                     block();
+                    return;
                 }
+
+                String value =
+                        reply.getUserDefinedParameter("clock");
+
+                if (value != null) {
+
+                    int receivedClock =
+                            Integer.parseInt(value);
+
+                    clock = Math.max(
+                            clock, receivedClock
+                    ) + 1;
+                }
+
+                System.out.println(
+                        "Reponse : " + reply.getContent()
+                                + " | Clock = " + clock
+                );
             }
         });
     }
