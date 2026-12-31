@@ -1,0 +1,42 @@
+services:
+
+  jade-main:
+    build: .
+    image: campus-jade:1.0
+    command: ["main"]
+
+  primary-resource:
+    image: campus-jade:1.0
+    command: ["primary"]
+    depends_on:
+      - jade-main
+
+  backup-agent:
+    image: campus-jade:1.0
+    command: ["backup"]
+    depends_on:
+      - jade-main
+
+  coordinators:
+    image: campus-jade:1.0
+    command: ["coordinator"]
+    depends_on:
+      - jade-main
+      - primary-resource
+      - backup-agent
+
+  student-agent:
+    image: campus-jade:1.0
+    command: ["student", "resource"]
+    profiles:
+      - test
+    depends_on:
+      - jade-main
+
+  resource-agent:
+    image: campus-jade:1.0
+    command: ["resource-worker"]
+    profiles:
+      - scaling
+    depends_on:
+      - jade-main
