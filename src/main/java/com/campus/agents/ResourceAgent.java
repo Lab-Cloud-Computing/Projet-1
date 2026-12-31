@@ -5,16 +5,15 @@ import jade.core.behaviours.CyclicBehaviour;
 import jade.core.behaviours.WakerBehaviour;
 import jade.lang.acl.ACLMessage;
 
-import java.util.PriorityQueue;
 import java.util.Comparator;
+import java.util.PriorityQueue;
 import java.util.Queue;
 
 public class ResourceAgent extends Agent {
 
     private boolean available = true;
-
+    private boolean active;
     private int clock = 0;
-
     private boolean batchScheduled = false;
 
     private final Queue<ACLMessage> requests =
@@ -26,6 +25,10 @@ public class ResourceAgent extends Agent {
                             )
             );
 
+    protected boolean startsActive() {
+        return true;
+    }
+
     private static int getClock(ACLMessage msg) {
 
         return Integer.parseInt(
@@ -36,7 +39,12 @@ public class ResourceAgent extends Agent {
     @Override
     protected void setup() {
 
-        System.out.println(getLocalName() + " lancé");
+        active = startsActive();
+
+        System.out.println(
+                getLocalName()
+                        + (active ? " ACTIVE" : " STANDBY")
+        );
 
         // Comportement 1 : réception des demandes
 
@@ -52,16 +60,58 @@ public class ResourceAgent extends Agent {
                     return;
                 }
 
-                if ("RESERVE".equals(msg.getContent())) {
+                String content = msg.getContent();
+
+                // Heartbeat
+                if ("PING".equals(content)) {
+
+                    if (active) {
+                        replyControl(msg, "PONG");
+                    }
+
+                    return;
+                }
+
+                // Activation du BackupAgent
+                if ("ACTIVATE".equals(content)) {
+
+                    active = true;
+
+                    System.out.println(
+                            getLocalName() + " ACTIVE"
+                    );
+
+                    replyControl(msg, "ACTIVE");
+
+                    return;
+                }
+
+                // Gestion des reservations
+                if ("RESERVE".equals(content)) {
 
                     int receivedClock = getClock(msg);
 
-                    clock = Math.max(clock, receivedClock) + 1;
+                    clock = Math.max(
+                            clock, receivedClock
+                    ) + 1;
+
+                    // Un agent en standby refuse
+                    // les demandes de reservation
+                    if (!active) {
+
+                        replyReservation(
+                                msg,
+                                ACLMessage.REFUSE,
+                                "STANDBY"
+                        );
+
+                        return;
+                    }
 
                     requests.offer(msg);
 
                     System.out.println(
-                            "Reçu : "
+                            "Recu : "
                                     + msg.getSender().getLocalName()
                                     + " | Clock message = " + receivedClock
                                     + " | Clock local = " + clock
@@ -102,36 +152,72 @@ public class ResourceAgent extends Agent {
 
             ACLMessage msg = requests.poll();
 
-            ACLMessage reply = msg.createReply();
+            String result;
 
             if (available) {
 
                 available = false;
 
-                reply.setPerformative(ACLMessage.INFORM);
-                reply.setContent("ACCEPTED");
+                result = "ACCEPTED";
+
+                replyReservation(
+                        msg,
+                        ACLMessage.INFORM,
+                        result
+                );
 
             } else {
 
-                reply.setPerformative(ACLMessage.REFUSE);
-                reply.setContent("REFUSED");
+                result = "REFUSED";
+
+                replyReservation(
+                        msg,
+                        ACLMessage.REFUSE,
+                        result
+                );
             }
 
-            // Augmenter l'horloge avant la réponse
-            clock++;
-
-            reply.addUserDefinedParameter(
-                    "clock", String.valueOf(clock)
-            );
-
-            send(reply);
-
             System.out.println(
-                    "Traité : "
+                    "Traite : "
                             + msg.getSender().getLocalName()
                             + " | Clock demande = " + getClock(msg)
-                            + " | Résultat = " + reply.getContent()
+                            + " | Resultat = " + result
             );
         }
+    }
+
+    private void replyReservation(
+            ACLMessage request,
+            int performative,
+            String content
+    ) {
+
+        ACLMessage reply = request.createReply();
+
+        reply.setPerformative(performative);
+
+        reply.setContent(content);
+
+        clock++;
+
+        reply.addUserDefinedParameter(
+                "clock", String.valueOf(clock)
+        );
+
+        send(reply);
+    }
+
+    private void replyControl(
+            ACLMessage request,
+            String content
+    ) {
+
+        ACLMessage reply = request.createReply();
+
+        reply.setPerformative(ACLMessage.INFORM);
+
+        reply.setContent(content);
+
+        send(reply);
     }
 }

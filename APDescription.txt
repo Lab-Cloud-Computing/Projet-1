@@ -1,1 +1,1 @@
-( ap-description  :name "192.168.111.1:1099/JADE" :ap-services (set ( ap-service  :name fipa.mts.mtp.http.std :type fipa.mts.mtp.http.std :addresses (sequence http://ismail:7778/acc))))
+( ap-description  :name "169.254.20.128:1099/JADE" :ap-services (set ( ap-service  :name fipa.mts.mtp.http.std :type fipa.mts.mtp.http.std :addresses (sequence http://ismail.mshome.net:7778/acc))))
