@@ -7,16 +7,29 @@ import jade.lang.acl.ACLMessage;
 
 public class StudentAgent extends Agent {
 
+    private int clock = 0;
+
     @Override
     protected void setup() {
 
-        System.out.println(
-                getLocalName() + " lancé"
-        );
+        System.out.println(getLocalName() + " lancé");
 
-        ACLMessage msg = new ACLMessage(
-                ACLMessage.REQUEST
-        );
+        // Simuler des événements locaux
+        Object[] args = getArguments();
+
+        if (args != null && args.length > 0) {
+
+            int events = Integer.parseInt(args[0].toString());
+
+            for (int i = 0; i < events; i++) {
+                clock++;
+            }
+        }
+
+        // Augmenter l'horloge avant l'envoi
+        clock++;
+
+        ACLMessage msg = new ACLMessage(ACLMessage.REQUEST);
 
         msg.addReceiver(
                 new AID("resource", AID.ISLOCALNAME)
@@ -24,9 +37,15 @@ public class StudentAgent extends Agent {
 
         msg.setContent("RESERVE");
 
+        msg.addUserDefinedParameter(
+                "clock", String.valueOf(clock)
+        );
+
         send(msg);
 
-        System.out.println("Demande RESERVE envoyée");
+        System.out.println(
+                "RESERVE envoyé | Clock = " + clock
+        );
 
         addBehaviour(new CyclicBehaviour() {
 
@@ -37,9 +56,19 @@ public class StudentAgent extends Agent {
 
                 if (reply != null) {
 
+                    String value =
+                            reply.getUserDefinedParameter("clock");
+
+                    if (value != null) {
+
+                        int receivedClock = Integer.parseInt(value);
+
+                        clock = Math.max(clock, receivedClock) + 1;
+                    }
+
                     System.out.println(
-                            "Réponse reçue : "
-                                    + reply.getContent()
+                            "Réponse : " + reply.getContent()
+                                    + " | Clock = " + clock
                     );
 
                 } else {

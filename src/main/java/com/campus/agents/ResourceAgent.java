@@ -2,18 +2,36 @@ package com.campus.agents;
 
 import jade.core.Agent;
 import jade.core.behaviours.CyclicBehaviour;
-import jade.core.behaviours.TickerBehaviour;
+import jade.core.behaviours.WakerBehaviour;
 import jade.lang.acl.ACLMessage;
 
+import java.util.PriorityQueue;
+import java.util.Comparator;
 import java.util.Queue;
-import java.util.ArrayDeque;
 
 public class ResourceAgent extends Agent {
 
     private boolean available = true;
 
+    private int clock = 0;
+
+    private boolean batchScheduled = false;
+
     private final Queue<ACLMessage> requests =
-            new ArrayDeque<>();
+            new PriorityQueue<>(
+                    Comparator
+                            .comparingInt(ResourceAgent::getClock)
+                            .thenComparing(
+                                    msg -> msg.getSender().getName()
+                            )
+            );
+
+    private static int getClock(ACLMessage msg) {
+
+        return Integer.parseInt(
+                msg.getUserDefinedParameter("clock")
+        );
+    }
 
     @Override
     protected void setup() {
@@ -29,66 +47,91 @@ public class ResourceAgent extends Agent {
 
                 ACLMessage msg = receive();
 
-                if (msg != null) {
-
-                    if ("RESERVE".equals(msg.getContent())) {
-
-                        requests.offer(msg);
-
-                        System.out.println(
-                                "Demande reçue : "
-                                        + msg.getSender().getLocalName()
-                        );
-
-                        System.out.println(
-                                "Demandes en attente : "
-                                        + requests.size()
-                        );
-                    }
-
-                } else {
-                    block();
-                }
-            }
-        });
-
-        // Comportement 2 : traitement FIFO
-
-        addBehaviour(new TickerBehaviour(this, 2000) {
-
-            @Override
-            protected void onTick() {
-
-                ACLMessage msg = requests.poll();
-
                 if (msg == null) {
+                    block();
                     return;
                 }
 
-                ACLMessage reply = msg.createReply();
+                if ("RESERVE".equals(msg.getContent())) {
 
-                if (available) {
+                    int receivedClock = getClock(msg);
 
-                    available = false;
+                    clock = Math.max(clock, receivedClock) + 1;
 
-                    reply.setPerformative(ACLMessage.INFORM);
-                    reply.setContent("ACCEPTED");
+                    requests.offer(msg);
 
-                } else {
+                    System.out.println(
+                            "Reçu : "
+                                    + msg.getSender().getLocalName()
+                                    + " | Clock message = " + receivedClock
+                                    + " | Clock local = " + clock
+                    );
 
-                    reply.setPerformative(ACLMessage.REFUSE);
-                    reply.setContent("REFUSED");
+                    System.out.println(
+                            "Demandes en attente : " + requests.size()
+                    );
+
+                    if (!batchScheduled) {
+
+                        batchScheduled = true;
+
+                        addBehaviour(
+                                new WakerBehaviour(
+                                        ResourceAgent.this, 3000
+                                ) {
+
+                                    @Override
+                                    protected void onWake() {
+
+                                        processRequests();
+
+                                        batchScheduled = false;
+                                    }
+                                }
+                        );
+                    }
                 }
-
-                send(reply);
-
-                System.out.println(
-                        "Demande traitée : "
-                                + msg.getSender().getLocalName()
-                                + " -> "
-                                + reply.getContent()
-                );
             }
         });
+
+    }
+
+    private void processRequests() {
+
+        while (!requests.isEmpty()) {
+
+            ACLMessage msg = requests.poll();
+
+            ACLMessage reply = msg.createReply();
+
+            if (available) {
+
+                available = false;
+
+                reply.setPerformative(ACLMessage.INFORM);
+                reply.setContent("ACCEPTED");
+
+            } else {
+
+                reply.setPerformative(ACLMessage.REFUSE);
+                reply.setContent("REFUSED");
+            }
+
+            // Augmenter l'horloge avant la réponse
+            clock++;
+
+            reply.addUserDefinedParameter(
+                    "clock", String.valueOf(clock)
+            );
+
+            send(reply);
+
+            System.out.println(
+                    "Traité : "
+                            + msg.getSender().getLocalName()
+                            + " | Clock demande = " + getClock(msg)
+                            + " | Résultat = " + reply.getContent()
+            );
+        }
     }
 }
